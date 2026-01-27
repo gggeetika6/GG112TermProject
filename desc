@@ -1,1 +1,15 @@
 I took 15-112 in Fall'25. These are all the files affiliated with the project. A features list [copied from the submittedCode document]:
+
+Features List:
+- Title and Tutorial screen
+- Adding elements from a table to a mixture in a beaker (in the correct state) and displaying the current
+chemical formulas of mixture.
+- 3 types of reactions as of now (Combustion, Diatomic Combination and Binary Combination)
+checked for and done each time an element is added. 
+- Deliverable mechanic: User must create a requested chemical (randomly chosen)
+and press the green button to serve. If correct they earn money. Each element costs money to add.
+- Determination of selling price for each chemical in getChemPrice
+- Orange button clicked to apply heat for combustion
+- Display of stats: money, customers served, best
+
+Final Grade: 90/100
