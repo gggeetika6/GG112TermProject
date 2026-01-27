@@ -1,0 +1,727 @@
+###This is a copy of my final code submitted for the 112 Term Project
+
+# Place your creative task here!
+
+# Be clever, be creative, have fun!
+
+'''
+Features List:
+- Title and Tutorial screen
+- Adding elements from a table to a mixture in a beaker (in the correct state) and displaying the current
+chemical formulas of mixture.
+- 3 types of reactions as of now (Combustion, Diatomic Combination and Binary Combination)
+checked for and done each time an element is added. 
+- Deliverable mechanic: User must create a requested chemical (randomly chosen)
+and press the green button to serve. If correct they earn money. Each element costs money to add.
+- Determination of selling price for each chemical in getChemPrice
+- Orange button clicked to apply heat for combustion
+- Display of stats: money, customers served, best
+
+
+
+Grading shortcuts:
+- Press m to set money to 0, the next element added will cause a game over
+- Press c to artificially increase number of current customers served
+
+####(for ease of grading the reactions)
+- Press d to turn app.orderPool into a small version: ['H2O','CO2', 'He']
+ (click on the green button after to generate a new order)
+ 
+- For H2O, there are multiple steps. <<<(honestly the coolest looking reaction due to the change of state)
+    1. Add 4H to create 2 H2 molecules, H + H + H + H --> 2H2
+    2. Add 2O to create 1 O2 molecule, O + O --> O2
+    3. The app will form water from this. 2H2 + O2 --> H2O
+    
+- For BeO - This is the combustion example
+    1. Click on the orange button to apply heat
+    2. Add C
+    3. Add 2O to form O2
+    4. App will form CO2
+    
+- For He
+    1. Add 1 He
+'''
+
+from cmu_graphics import *
+import math
+import random
+
+#####Onappstart
+def reset(app):
+    app.reactionMixture = [] #instances of Chemical class appended as each element is added
+    app.isheating = False
+    app.tableView = False
+    app.currentOrder = None
+    app.gameOver = False
+    app.totalMoney = 2000
+    app.customersServed = 0
+    app.served = False
+    app.correct = None
+
+def onAppStart(app):
+    app.width = 600
+    app.height = 400
+    
+    #stats
+    app.best = 0
+    app.orderPool = ['H2', 'N2', 'O2', 'F2', 'Cl2', #all possible products
+                     'H2O', 'HCl', 'HF', 'NH3', 'NO', 'ClO2',
+                     'Li2O', 'Na2O', 'MgO', 'BeO', 'B2O3', 'Al2O3', 'CO2', 'SiO2',
+                     'He', 'Ne', 'Ar', 'C', 'Si']
+    app.titleScreen = True
+    app.tutorialShowing = False
+    
+    #periodic table board
+    app.rows = 3
+    app.cols = 18
+    app.boardLeft = 25
+    app.boardTop = 150
+    app.boardWidth = app.width - 2*app.boardLeft
+    app.boardHeight = 150
+    app.cellBorderWidth = 1
+    app.selection = None
+    
+    #creating a periodic table with a for loop, using the proton number.
+    app.periodicTable = []
+    elementCounter = 1
+    for row in range(app.rows):
+        newRow = [None for i in range(app.cols)]
+        if row ==0:
+            newRow[0] = elementCounter
+            elementCounter +=1
+                
+            newRow[app.cols-1] = elementCounter
+            elementCounter +=1
+             
+        elif row == 1 or row == 2:
+            for col in range(app.cols):
+                if col == 0 or col == 1 or 12<= col < app.cols:
+                    newRow[col] = elementCounter
+                    elementCounter +=1
+        else:
+            for col in range(app.cols):
+                newRow[col] = elementCounter
+                elementCounter +=1
+            
+        app.periodicTable.append(newRow)
+    
+    
+    #toggle button for tableView
+    app.toggleButtoncx = 40
+    app.toggleButtoncy = 40
+    app.toggleButtonr = 20
+    #
+    reset(app) #stores default for all variables that need to be reset on a game over
+
+
+#####oop
+#chemicals class instead, stores state, equality check method, repr method too
+#though eq and repr methods have been set up, the app's logic mainly relies on the name
+class Chemical:
+    
+    def __init__(self, name, state):
+        self.name = name
+        self.state = state
+    
+    def getElemCost(self):
+        symbol = self.name
+        if symbol.isalpha():
+            symbols = [None, 'H', 'He', 'Li', 'Be', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar']
+            proton = symbols.index(symbol)
+            return 8*proton
+        
+    def __eq__(self, other):
+        return isinstance(other, Chemical) and other.name == self.name
+    
+    def __repr__(self):
+        return f'{self.name}' #for now, will do more fancy stuff if time.
+
+#each reaction is an instance of class reaction stored in list reactionTypes
+class Reaction:
+ 
+    def __init__(self, name, canOccurChecker, reactionDoer):
+        self.name = name
+        self.canOccurChecker = canOccurChecker
+        self.reactionDoer = reactionDoer
+        
+    def canOccur(self, currentMix):
+        return self.canOccurChecker(currentMix)
+        
+    def doReaction(self, currentMix):
+        return self.reactionDoer(currentMix)
+
+##Each reaction has its own canOccur and doReaction function
+def diatomicCombCanOccur(currentMix):
+    #diatomic
+    diatomic = {'H', 'N', 'O', 'F', 'Cl'}
+    for i in range(len(currentMix)):
+        chemical1 = currentMix[i]
+        if chemical1.name in diatomic:
+            for j in range(i+1, len(currentMix)):
+                chemical2 = currentMix[j]
+                if chemical1.name == chemical2.name:
+                    return True
+    return False
+
+def doDiatomicCombination(currentMix):
+    diatomic = {'H', 'N', 'O', 'F', 'Cl'}
+    for i in range(len(currentMix)):
+        chemical1 = currentMix[i]
+        if chemical1.name in diatomic:
+            for j in range(i+1, len(currentMix)):
+                chemical2 = currentMix[j]
+                if chemical1.name == chemical2.name:
+                    newChem = chemical1.name + '2'
+                    currentMix.insert(i, Chemical(newChem, 'g'))
+                    currentMix.pop(j+1)
+                    currentMix.pop(i+1)
+                    return
+
+def binaryCombCanOccur(currentMix):
+    diatomics = {'H2', 'N2', 'O2', 'F2', 'Cl2'}
+    
+    currentDiatomics = [chem.name for chem in currentMix if chem.name in diatomics]
+    possibleCombos = {1: ('H2O', 2, 1, 'l'),
+                        2: ('HCl', 1, 1, 'g'),
+                        3: ('HF', 1, 1, 'g'),
+                        4: ('NH3', 1, 3, 'g'),
+                        5: ('NO', 1, 1, 'g')}
+    
+    possibleReactants = {1: ('H2', 'O2'),
+                         2: ('H2', 'Cl2'),
+                         3: ('H2', 'F2'),
+                         4: ('N2', 'H2'),
+                         5: ('N2', 'O2')}
+                        
+    for key in possibleCombos:
+        chem1, chem2 = possibleReactants[key]
+        product, ratio1, ratio2, state = possibleCombos[key]
+        if currentDiatomics.count(chem1) >= ratio1 and currentDiatomics.count(chem2) >= ratio2:
+            return True
+    
+
+def doBinaryCombination(currentMix):
+    diatomics = {'H2', 'N2', 'O2', 'F2', 'Cl2'}
+    
+    currentDiatomics = [chem.name for chem in currentMix if chem.name in diatomics]
+    #instead I will make a dictionary of possible combinations
+    possibleCombos = {1: ('H2O', 2, 1, 'l'),
+                        2: ('HCl', 1, 1, 'g'),
+                        3: ('HF', 1, 1, 'g'),
+                        4: ('NH3', 1, 3, 'g'),
+                        5: ('NO', 1, 1, 'g'),
+                        6: ('ClO2', 1, 1, 'g')}
+    
+    possibleReactants = {1: ('H2', 'O2'),
+                         2: ('H2', 'Cl2'),
+                         3: ('H2', 'F2'),
+                         4: ('N2', 'H2'),
+                         5: ('N2', 'O2'),
+                         6: ('Cl2', 'O2')}
+                        
+    for key in possibleCombos:
+        chem1, chem2 = possibleReactants[key]
+        product, ratio1, ratio2, state = possibleCombos[key]
+        if currentDiatomics.count(chem1) >= ratio1 and currentDiatomics.count(chem2) >= ratio2:
+            #remove up to the ratio, or until chem1 not in list
+            removed = 0
+            i = 0
+            while removed < ratio1 and i < len(currentMix):
+                if currentMix[i].name == chem1:
+                    currentMix.pop(i)
+                    removed +=1
+                    diatomicIndex = currentDiatomics.index(chem1)
+                    currentDiatomics.pop(diatomicIndex)
+                else:
+                    i+=1
+            
+            #same with chem2
+            removed = 0
+            i = 0
+            while removed < ratio2 and i < len(currentMix):
+                if currentMix[i].name == chem2:
+                    currentMix.pop(i)
+                    removed +=1
+                    diatomicIndex = currentDiatomics.index(chem2)
+                    currentDiatomics.pop(diatomicIndex)
+                else:
+                    i+=1
+            
+            for i in range(2):
+                currentMix.append(Chemical(product, state))
+ 
+def combustionCanOccur(currentMix):
+    oxygenPresent = False
+    for chemical in currentMix:
+        if chemical.name == 'O2':
+            oxygenPresent = True
+    return oxygenPresent
+        
+def doCombustion(currentMix):
+    group1 = {'Na', 'Li'}
+    group2 = {'Be', 'Mg'}
+    group3 = {'B', 'Al'}
+    group4 = {'C', 'Si'}
+    
+    chemList = [chem.name for chem in currentMix]
+    numO2 = chemList.count('O2')
+    
+    CombustionRatios = {1: (4, 1, 's'),
+                        2: (2, 1, 's'),
+                        3: (2, 3, 's'),
+                        4: (1, 1, 'g')
+        }
+
+    #from here until "#add products" comment: outlined and debugged by chatGPT
+    i = 0
+    while i<len(currentMix):
+        chem = currentMix[i]
+        
+        if chem.name in group1:
+            Cneeded, Oneeded, state = CombustionRatios[1]
+            product = chem.name + '2' + 'O'
+        elif chem.name in group2:
+            Cneeded, Oneeded, state = CombustionRatios[2]
+            product = chem.name + 'O'
+        elif chem.name in group3:
+            Cneeded, Oneeded, state = CombustionRatios[3]
+            product = chem.name + '2' + 'O3'
+        elif chem.name in group4:
+            Cneeded, Oneeded, state = CombustionRatios[4]
+            product = chem.name + 'O2'
+            if chem.name == 'Si':
+                state = 's'
+        else:
+            i+=1
+            continue
+    
+        numC = chemList.count(chem.name)
+        if numC < Cneeded:
+            i+=1
+            continue
+        
+        if numO2 < Oneeded:
+            i+=1
+            continue
+        
+        #removing reacted O2 atoms
+        removedO2 = 0
+        j = 0
+        while j< len(currentMix) and removedO2 < Oneeded:
+            if currentMix[j].name == 'O2':
+                currentMix.pop(j)
+                removedO2 +=1
+                numO2 -=1
+                continue
+            j+=1
+        
+        #removing reacted  molecules
+        removed = 0
+        j = 0
+        while j< len(currentMix) and removed < Cneeded:
+            if currentMix[j].name == chem.name:
+                currentMix.pop(j)
+                removed +=1
+                continue
+            j+=1
+        
+        #add products
+        if chem.name in group1 or chem.name in group2:
+            currentMix.append(Chemical(product, state))
+            currentMix.append(Chemical(product, state))
+        else:
+            currentMix.append(Chemical(product, state))
+
+##### Game functions logic
+
+#goes through each reaction type, checks if it can occur. If yes, performs reaction
+def checkReactions(app):
+    reactionTypes = [Reaction('Diatomic Combination', diatomicCombCanOccur, doDiatomicCombination),
+                    Reaction('Binary Combination', binaryCombCanOccur, doBinaryCombination),
+                    Reaction('Combustion', combustionCanOccur, doCombustion)]
+    for reaction in reactionTypes:
+        if reaction.canOccur(app.reactionMixture):
+            if reaction.name == 'Combustion':
+                if app.isheating:
+                    reaction.doReaction(app.reactionMixture)
+            else:
+                reaction.doReaction(app.reactionMixture)
+
+#getting symbol of element from the proton number, as the list app.periodicTable stores the proton numbers
+def getSymbol(proton):
+    #making a list of symbols in proton number order, just until 3 to exclude transition metal chemistry for now
+    symbols = [None, 'H', 'He', 'Li', 'Be', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar']
+    return symbols[proton]
+
+#adding elem to list
+def addElemtoMix(app, row, col):
+    proton = app.periodicTable[row][col]
+    elem = getSymbol(proton)
+    state = getElementState(proton)
+    app.reactionMixture.append(Chemical(elem, state))
+    app.totalMoney -= Chemical(elem, state).getElemCost()
+    if app.totalMoney <=0:
+        app.gameOver = True
+        if app.customersServed > app.best:
+            app.best = app.customersServed
+    checkReactions(app)
+
+#getting state of element for the drawing
+def getElementState(proton):
+    #state logic, for elements
+    uniGaseousProtonNumbers = {2, 10, 18} #need to hardcode if more rows of table added 
+    multiAtomic = {1, 7, 8, 9, 15, 16, 17} #REMEMBER P exists as P4
+    if proton in uniGaseousProtonNumbers:
+        state = 'g'
+    elif proton in multiAtomic:
+        state = 'n'
+    else:
+        state = 's'
+    
+    return state
+
+
+def generateOrder(app):
+    app.currentOrder = random.choice(app.orderPool)
+
+
+def checkOrderMatch(app, orderName):
+    currentMix = getReactionMixDict(app)
+    return orderName in currentMix and currentMix[orderName]>0
+    #debugged by GPT
+
+#When start button clicked, title screen off and order generated, reset(app) run
+def startGame(app):
+    app.titleScreen = False
+    reset(app)
+    generateOrder(app)
+
+#recursively getting saleprice of chemical, total of 12 x proton number for each atom in chemical
+def getChemPrice(symbol):
+    symbols = [None, 'H', 'He', 'Li', 'Be', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar']
+
+    if symbol == '':
+        return 0
+    if symbol.isalpha() and symbol in symbols:
+        proton = symbols.index(symbol)
+        return 12*proton
+    else:
+        total = 0
+        currentElem = ''
+        coefficient = 1
+        for i in range(len(symbol)):
+            if symbol[i].isalpha():
+                if symbol[i].isupper():
+                    total += coefficient * getChemPrice(currentElem)
+                    currentElem = ''
+                    coefficient = 1
+                currentElem = currentElem + symbol[i]
+            if symbol[i].isdigit():
+                coefficient = int(symbol[i])
+                total += coefficient * getChemPrice(currentElem)
+            else: 
+                total += coefficient * getChemPrice(currentElem)
+    return total
+
+
+def serveChemical(app):
+    app.served = True
+    app.correct = False
+    checkReactions(app) #checking if any reactions incomplete
+    reactionMixDict = getReactionMixDict(app) #getting dictionary so we can easily access the counts of each chemical
+    if checkOrderMatch(app, app.currentOrder):
+        price = getChemPrice(app.currentOrder)
+        price *= reactionMixDict[app.currentOrder] #multiplying reward by how many of the chemical are being delivered
+        app.totalMoney +=price
+        app.customersServed +=1
+        app.correct = True #for a correct reaction, so correct label printed
+    app.reactionMixture = [] #resetting reactionMixture
+    generateOrder(app) #generating new order
+
+#distance function copied in from notes
+def distance(x1, y1, x2, y2):
+    return ((x2-x1)**2+(y2-y1)**2)**0.5
+
+#forming dictionary from reactionMixture list to easily access counts for each chemical in mixture
+def getReactionMixDict(app):
+    reactionMixDict = dict()
+    
+    #similar to seen, seenAgain excercise
+    for chemical in app.reactionMixture:
+        if chemical.name not in reactionMixDict:
+            reactionMixDict[chemical.name] = 1
+        else:
+            reactionMixDict[chemical.name] += 1
+    return reactionMixDict
+
+#####Inputs
+
+#most of the games function is through mouse clicks
+def onMousePress(app, mouseX, mouseY):
+    if app.titleScreen:
+        if 200 <= mouseX <= 400:
+            if 200 <= mouseY <= 230:
+                startGame(app)
+        if 260<=mouseY<=290:
+            app.tutorialShowing = True
+        
+        if app.tutorialShowing:
+            if app.width/2 - 100 <= mouseX <= app.width/2 + 100 and 85<= mouseY<=215:
+                app.tutorialShowing = not app.tutorialShowing
+    elif app.gameOver:
+        app.width/2 - 100, 200, 200, 30
+        if app.width/2 - 100 <= mouseX <= app.width/2 + 100 and 200<= mouseY<=230:
+            reset(app)
+            generateOrder(app)
+    else:
+    
+        if distance(app.toggleButtoncx, app.toggleButtoncy, mouseX, mouseY) <= app.toggleButtonr:
+            app.tableView = not app.tableView
+        
+        if app.tableView:
+            selectedCell = getCell(app, mouseX, mouseY)
+            if selectedCell != None:
+                app.selection = selectedCell
+                row, col = selectedCell
+                adding = app.periodicTable[row][col]
+                if adding != None:
+                    addElemtoMix(app, row, col)
+                    app.tableView = False
+        else:
+            #heating button
+            if distance(mouseX, mouseY, app.toggleButtoncx + 3* app.toggleButtonr, app.toggleButtoncy) <= app.toggleButtonr:
+                app.isheating = not app.isheating
+            elif distance(mouseX, mouseY, app.toggleButtoncx + 6* app.toggleButtonr, app.toggleButtoncy) <= app.toggleButtonr:
+                serveChemical(app)
+            elif distance(mouseX, mouseY, app.toggleButtoncx, app.toggleButtoncy + 3*app.toggleButtonr) <= app.toggleButtonr:
+                app.reactionMixture = []
+
+#for grading shortcuts
+def onKeyPress(app, key):
+    if key == 'm':
+        app.totalMoney =0
+    elif key == 'c':
+        app.customersServed +=1
+    elif key == 'd':
+        app.orderPool = ['H2O','CO2', 'He']
+
+
+#####All drawing functions (+ getCell as I wanted to keep this with the drawBoard code)
+def redrawAll(app):
+    if app.titleScreen:
+        titleUrl = 'https://raw.githubusercontent.com/gggeetika6/GG112TermProject/master/beaker-bistro-title.png'
+        drawRect(0, 0, app.width, app.height, fill='pink')
+        drawImage(titleUrl, app.width/2, 200, align = 'center', height = 450, width = 450)
+        mauve = rgb(99, 57, 80)
+        drawRect(app.width/2 - 100, 200, 200, 30, fill=mauve)
+        drawLabel('Start', app.width/2, 215, fill='pink',bold=True)
+        drawRect(app.width/2 - 100, 260, 200, 30, fill=mauve)
+        drawLabel('Tutorial', app.width/2, 275, fill='pink', bold=True)
+        
+        if app.tutorialShowing:
+            tutorialUrl = 'https://raw.githubusercontent.com/gggeetika6/GG112TermProject/master/beaker-bistro-tutorial-black.png'
+            drawRect(0, 0, app.width, app.height, fill='pink')
+            drawImage(tutorialUrl, app.width/2, 210, align='center', width = 1480/2.5, height = 1080/2.5)
+            drawRect(app.width/2 - 100, 85, 200, 30, fill=mauve)
+            drawLabel('Click here to exit tutorial', app.width/2, 100)
+            
+    if not app.titleScreen:
+        
+        if app.gameOver:
+            drawGameOver(app)
+        else:
+           #drawing periodic table
+            if app.tableView:
+                drawBoard(app)
+                drawBoardBorder(app)
+                #drawLabel for current mix, breakdown dict to write out current equation.
+                #also keep track of reactions occurred so this can be displayed.
+            
+            #drawing mixing setup
+            if not app.tableView:
+                drawWorkshop(app)
+            
+            #drawing the toggle button
+            drawCircle(app.toggleButtoncx, app.toggleButtoncy, app.toggleButtonr, fill='pink')
+            
+            #drawing order
+            drawOrder(app)
+            
+            if app.served:
+                colour = None
+                if app.correct == None:
+                    label = None
+                elif app.correct == True:
+                    label = 'Yay!'
+                    colour = 'green'
+                elif app.correct == False:
+                    label = 'Woops!'
+                    colour = 'red'
+                if not app.tableView:
+                    drawLabel(f'{label}', 480, 230, fill=colour, size = 16, bold = True)
+
+        ##permanent stats bar at bottom
+        drawRect(0, app.height-40, app.width, 40, fill='pink')
+        #satisfaction
+        #money
+        #customers served
+        for i in range(3):
+            drawRect(60+i*200, app.height-30, 60, 20, fill='white')
+            if i ==0:
+                label = '$$$:'
+            elif i ==1:
+                label = 'Cust:'
+            else:
+                label = 'Best:'
+            drawLabel(label, 40+i*200, app.height-20, bold = True, fill='brown')
+        drawLabel(f'${app.totalMoney}', 90, app.height-20)
+        drawLabel(f'{app.customersServed}', 290, app.height-20)
+        drawLabel(f'{app.best}', 490, app.height-20)
+
+#gameOver screen
+def drawGameOver(app):
+    mauve = rgb(99, 57, 80)
+    drawRect(0, 0, app.width, app.height, fill = 'gray')
+    drawLabel('Game over!', app.width/2, app.height/2 - 70, size = 50, bold=True, fill=mauve)
+    drawRect(app.width/2 - 100, 200, 200, 30, fill=mauve)
+    drawLabel('Start again', app.width/2, 215, fill='pink',bold=True)
+
+#order box  
+def drawOrder(app):
+    x = app.width - 260
+    y = 20
+    w = 200
+    h = 80
+    drawRect(x, y, w, h, fill = 'lightYellow', border = 'black')
+    if app.currentOrder !=None:
+        drawLabel(f'{app.currentOrder}', x+w/2, y+h/2, size = 20, bold=True)
+
+#beaker, chemicals etc view
+def drawWorkshop(app):
+    drawLine(40, app.height - 70, app.width-40, app.height-70)
+    
+    #beaker
+    beakerUrl = 'https://raw.githubusercontent.com/gggeetika6/GG112TermProject/master/beaker.png'
+    drawImage(beakerUrl, app.width/2, app.height/2 + 40, align='center', width = 170, height = 128)
+    
+    #flame
+    if app.isheating:
+        flameUrl = 'https://raw.githubusercontent.com/gggeetika6/GG112TermProject/master/bunsen-burner-flame-coloured.png'
+        drawImage(flameUrl, 300, 355, align='center', width = 100, height = 100)
+        drawImage(flameUrl, 275, 355, align='center', width = 100, height = 100)
+        drawImage(flameUrl, 325, 355, align='center', width = 100, height = 100)
+    #buttons
+    drawChemicals(app)
+    drawCurrentReactionLabel(app)
+    drawCircle(app.toggleButtoncx, app.toggleButtoncy + 3*app.toggleButtonr, app.toggleButtonr, fill='gray')
+    drawCircle(app.toggleButtoncx + 3*app.toggleButtonr, app.toggleButtoncy, app.toggleButtonr, fill='orange')
+    drawCircle(app.toggleButtoncx + 6*app.toggleButtonr, app.toggleButtoncy, app.toggleButtonr, fill='lightGreen')
+
+#drawing equation of current reactants in mixture
+def drawCurrentReactionLabel(app):
+    reactionMixDict = getReactionMixDict(app)
+    reactionLabel = ''
+    for chem in reactionMixDict:
+        if reactionLabel== '':
+            if reactionMixDict[chem] == 1:
+                reactionLabel = reactionLabel + chem
+            else:
+                reactionLabel = reactionLabel + f'{reactionMixDict[chem]}' + chem
+        else:
+            if reactionMixDict[chem] == 1:
+                reactionLabel = reactionLabel + ' + ' + chem
+            else:
+                reactionLabel = reactionLabel + ' + ' + f'{reactionMixDict[chem]}' + chem
+    
+    drawLabel(reactionLabel, 300, 120, size=16, bold=True)
+
+#drawing each chemical in mixture
+def drawChemicals(app):
+    for chemical in app.reactionMixture:
+        if chemical.state == 'g':
+            drawGas(app)
+        elif chemical.state == 'l':
+            drawLiquid(app)
+        elif chemical.state =='s':
+            drawSolid(app)
+        else:
+            #figure out what to do here
+            showErrorMessage(app)
+
+#beaker dimensions are hardcoded based on image, 228-353, 183-300
+def drawGas(app):
+    particles = 10
+    for i in range(particles):
+        x = random.randint(228, 353)
+        y = random.randint(183, 300)
+        drawCircle(x, y, 2, fill='gray')
+
+def drawLiquid(app):
+    particles = 50
+    for i in range(particles):
+        x = random.randint(228, 353)
+        y = random.randint(250, 300)
+        drawCircle(x, y, 5, fill='blue')
+    
+def drawSolid(app):
+    x = random.randint(228, 343)
+    y = 290
+    drawRect(x, y, 10, 10, fill='black')
+
+#shown when a diatomic reaction needs to occur for further reaction
+def showErrorMessage(app):
+    drawLabel('!!!', 400, 300)
+    
+
+##Drawing Periodic Table: all functions below this line are taken from the notes on Drawing a 2D board and slightly altered 
+def drawBoard(app):
+    for row in range(app.rows):
+        for col in range(app.cols):
+            drawCell(app, row, col)
+            
+
+def drawBoardBorder(app):
+  # draw the board outline (with double-thickness):
+  drawRect(app.boardLeft, app.boardTop, app.boardWidth, app.boardHeight,
+           fill=None, border='black',
+           borderWidth=2*app.cellBorderWidth)
+
+def drawCell(app, row, col):
+    cellLeft, cellTop = getCellLeftTop(app, row, col)
+    cellWidth, cellHeight = getCellSize(app)
+    color = 'pink' if app.periodicTable[row][col] != None else 'white'
+    drawRect(cellLeft, cellTop, cellWidth, cellHeight,
+             fill=color, border='black',
+             borderWidth=app.cellBorderWidth)
+    currentProt = app.periodicTable[row][col]
+    if currentProt !=None:
+        drawLabel(f'{getSymbol(currentProt)}', cellLeft + cellWidth/2, cellTop + cellHeight/2, size = 16, bold=True)
+
+def getCell(app, x, y):
+    dx = x - app.boardLeft
+    dy = y - app.boardTop
+    cellWidth, cellHeight = getCellSize(app)
+    row = math.floor(dy / cellHeight)
+    col = math.floor(dx / cellWidth)
+    if (0 <= row < app.rows) and (0 <= col < app.cols):
+      return (row, col)
+    else:
+      return None
+
+def getCellLeftTop(app, row, col):
+    cellWidth, cellHeight = getCellSize(app)
+    cellLeft = app.boardLeft + col * cellWidth
+    cellTop = app.boardTop + row * cellHeight
+    return (cellLeft, cellTop)
+
+def getCellSize(app):
+    cellWidth = app.boardWidth / app.cols
+    cellHeight = app.boardHeight / app.rows
+    return (cellWidth, cellHeight)
+
+
+def main():
+    print('Place your code here!')
+    runApp()
+
+main()
